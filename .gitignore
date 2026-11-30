@@ -22,6 +22,8 @@ outputs/predictions/*
 !outputs/predictions/.gitkeep
 outputs/logs/*
 !outputs/logs/.gitkeep
+outputs/detection_eval/*
+!outputs/detection_eval/.gitkeep
 
 # Python bytecode / caches
 __pycache__/
