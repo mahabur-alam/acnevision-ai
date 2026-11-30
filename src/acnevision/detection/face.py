@@ -1,14 +1,14 @@
 """Face detection / non-face rejection (CPU only, no training).
 
-The acne pipeline is meant for *face photos*. This module provides a cheap,
-classical gate so obvious non-face inputs can be rejected and, optionally, the
-image cropped to the face region before lesion detection.
+The acne pipeline is meant for *face photos*. This module provides a cheap gate so
+obvious non-face inputs can be rejected and, optionally, the image cropped to the
+face region before lesion detection.
 
-It uses OpenCV's bundled Haar cascade (``haarcascade_frontalface_default.xml``)
--- no download, no GPU, no training. The cascade is conservative: it finds
-frontal faces well and is only used as a *presence* check plus an optional crop,
-not as a precise localizer. A learned detector (e.g. an SSD/YuNet DNN) can be
-swapped in behind the same :func:`detect_faces` interface later.
+It uses OpenCV's **YuNet** detector (``cv2.FaceDetectorYN``) with a small vendored
+ONNX model (``assets/face_detection_yunet_2023mar.onnx``, from the Apache-2.0
+OpenCV Zoo). This is the modern replacement for the old Haar cascade, which newer
+OpenCV (5.x) no longer bundles. It is CPU-only, needs no download at runtime, and
+is used as a *presence* check plus an optional crop -- not a precise localizer.
 """
 
 from __future__ import annotations
@@ -22,23 +22,33 @@ from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-# Fraction of the larger image side used as the cascade's minimum face size, so a
-# tiny background face in a group photo doesn't count as "this is a face photo".
+MODEL_PATH = Path(__file__).parent / "assets" / "face_detection_yunet_2023mar.onnx"
+
+# Minimum face side as a fraction of the larger image dimension, so a tiny
+# background face (or a false positive) doesn't count as "this is a face photo".
+# Calibrated on ACNE04: real faces score ~0.51-0.80 (close-up, high-res photos
+# make YuNet less confident), while non-faces (noise/flat colour) stay <=0.13.
+# 0.40 sits in that gap with margin on both sides.
 _MIN_FACE_FRAC = 0.15
+_SCORE_THRESHOLD = 0.40
 
 FaceBox = tuple[int, int, int, int]  # (x1, y1, x2, y2) in pixels
 
 
 @lru_cache(maxsize=1)
-def _cascade():
-    """Load (once) OpenCV's bundled frontal-face Haar cascade."""
+def _detector():
+    """Load (once) the YuNet face detector from the vendored ONNX model."""
     import cv2
 
-    path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-    clf = cv2.CascadeClassifier(str(path))
-    if clf.empty():
-        raise RuntimeError(f"Could not load Haar cascade from {path}")
-    return clf
+    if not MODEL_PATH.exists():
+        raise RuntimeError(
+            f"YuNet model not found at {MODEL_PATH}. It should be vendored in the "
+            "repo under src/acnevision/detection/assets/."
+        )
+    return cv2.FaceDetectorYN.create(
+        str(MODEL_PATH), "", (320, 320),
+        score_threshold=_SCORE_THRESHOLD, nms_threshold=0.3, top_k=5000,
+    )
 
 
 def detect_faces(image: Image.Image, min_face_frac: float = _MIN_FACE_FRAC) -> list[FaceBox]:
@@ -50,13 +60,28 @@ def detect_faces(image: Image.Image, min_face_frac: float = _MIN_FACE_FRAC) -> l
     import cv2
 
     rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    min_side = int(min(rgb.shape[:2]) * min_face_frac)
-    faces = _cascade().detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=5,
-        minSize=(max(20, min_side), max(20, min_side)),
-    )
-    return [(int(x), int(y), int(x + w), int(y + h)) for (x, y, w, h) in faces]
+    h, w = rgb.shape[:2]
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+    det = _detector()
+    det.setInputSize((w, h))
+    _, faces = det.detect(bgr)
+    if faces is None:
+        return []
+
+    min_side = min(h, w) * min_face_frac
+    out: list[FaceBox] = []
+    for f in faces:
+        x, y, fw, fh = (float(v) for v in f[:4])
+        if min(fw, fh) < min_side:
+            continue
+        x1 = max(0, int(round(x)))
+        y1 = max(0, int(round(y)))
+        x2 = min(w, int(round(x + fw)))
+        y2 = min(h, int(round(y + fh)))
+        if x2 > x1 and y2 > y1:
+            out.append((x1, y1, x2, y2))
+    return out
 
 
 def has_face(image: Image.Image, min_face_frac: float = _MIN_FACE_FRAC) -> bool:
