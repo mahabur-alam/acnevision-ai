@@ -9,3 +9,6 @@ pytest
 jupyter
 matplotlib
 seaborn
+
+# Gradio demo (app.py): upload a face -> detections, severity, before/after
+gradio>=6,<7
