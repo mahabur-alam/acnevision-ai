@@ -65,6 +65,45 @@ def grade_to_level(severity: str) -> int:
     return SEVERITY_TO_LEVEL[severity]
 
 
+# Piecewise-linear anchors (lesion_count, index) aligning the Hayashi band
+# boundaries to index quartiles: mild tops at 25, moderate at 50, severe at 75,
+# and very_severe saturates the scale.
+_INDEX_ANCHORS = [(0, 0), (5, 25), (20, 50), (50, 75), (100, 100)]
+
+
+def severity_index(lesion_count: int) -> int:
+    """Map a lesion count to an interpretable 0-100 severity index.
+
+    The four Hayashi bands map to index quartiles, piecewise-linearly, so the
+    index rises smoothly within a band and crossing a band boundary is a 25-point
+    step::
+
+        count 0   -> 0        count 20 (moderate top) -> 50
+        count 5   (mild top)  -> 25    count 50 (severe top)   -> 75
+        count >= 100          -> 100
+
+    The result is rounded to an int and clamped to ``[0, 100]``.
+
+    >>> severity_index(0)
+    0
+    >>> severity_index(5)
+    25
+    >>> severity_index(50)
+    75
+    >>> severity_index(200)
+    100
+    """
+    if lesion_count < 0:
+        raise ValueError("lesion_count cannot be negative")
+    if lesion_count >= _INDEX_ANCHORS[-1][0]:
+        return 100
+    for (c0, i0), (c1, i1) in zip(_INDEX_ANCHORS, _INDEX_ANCHORS[1:]):
+        if lesion_count <= c1:
+            frac = (lesion_count - c0) / (c1 - c0)
+            return int(round(i0 + frac * (i1 - i0)))
+    return 100  # pragma: no cover - guarded by the saturate check above
+
+
 def evaluate_threshold_grading(counts: list[int], truth: list[str]) -> dict[str, object]:
     """Check how well :func:`grade_from_count` reproduces known severity labels.
 

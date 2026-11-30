@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .classification.severity import grade_from_count, grade_to_level
+from .classification.severity import grade_from_count, grade_to_level, severity_index
 from .preprocessing.transforms import DEFAULT_IMGSZ
 from .restoration.inpaint import inpaint_lesions
 
@@ -35,6 +35,7 @@ class AcneResult:
     lesion_count: int
     severity: str
     level: int
+    severity_index: int = 0
     restored_image: Image.Image | None = None
 
     def summary(self) -> dict[str, object]:
@@ -44,6 +45,7 @@ class AcneResult:
             "lesion_count": self.lesion_count,
             "severity": self.severity,
             "level": self.level,
+            "severity_index": self.severity_index,
             "num_boxes": len(self.boxes),
         }
 
@@ -61,10 +63,17 @@ class AcnePipeline:
         logger.info("Loaded detector %s (imgsz=%d, conf=%.2f)",
                     self.weights, imgsz, conf)
 
-    def detect(self, image_path: Path) -> list[tuple[float, float, float, float, float]]:
-        """Return detected lesion boxes ``(x1, y1, x2, y2, conf)`` in original px."""
+    def detect(
+        self, image: Path | str | Image.Image
+    ) -> list[tuple[float, float, float, float, float]]:
+        """Return detected lesion boxes ``(x1, y1, x2, y2, conf)`` in original px.
+
+        ``image`` may be a file path or an in-memory :class:`PIL.Image.Image`
+        (the latter is used by face-cropping and the Gradio demo).
+        """
+        source = str(image) if isinstance(image, (str, Path)) else image
         results = self.model.predict(
-            source=str(image_path), imgsz=self.imgsz, conf=self.conf,
+            source=source, imgsz=self.imgsz, conf=self.conf,
             device="cpu", verbose=False,
         )
         boxes: list[tuple[float, float, float, float, float]] = []
@@ -74,24 +83,30 @@ class AcnePipeline:
                 boxes.append((x1, y1, x2, y2, float(b.conf[0])))
         return boxes
 
-    def run(self, image_path: Path, restore: bool = False,
+    def run(self, image: Path | str | Image.Image, restore: bool = False,
             method: str = "telea") -> AcneResult:
-        """Run detect -> grade -> (optional) restore on one image."""
-        image_path = Path(image_path)
-        boxes = self.detect(image_path)
+        """Run detect -> grade -> (optional) restore on one image (path or PIL)."""
+        if isinstance(image, (str, Path)):
+            label = str(image)
+            pil = Image.open(image).convert("RGB")
+        else:
+            label = "<in-memory image>"
+            pil = image.convert("RGB")
+
+        boxes = self.detect(pil)
         count = len(boxes)
         severity = grade_from_count(count)
 
         restored = None
         if restore:
-            with Image.open(image_path) as im:
-                restored = inpaint_lesions(
-                    im, [(x1, y1, x2, y2) for x1, y1, x2, y2, _ in boxes],
-                    method=method,
-                )
+            restored = inpaint_lesions(
+                pil, [(x1, y1, x2, y2) for x1, y1, x2, y2, _ in boxes],
+                method=method,
+            )
 
         return AcneResult(
-            image_path=str(image_path), boxes=boxes, lesion_count=count,
+            image_path=label, boxes=boxes, lesion_count=count,
             severity=severity, level=grade_to_level(severity),
+            severity_index=severity_index(count),
             restored_image=restored,
         )
