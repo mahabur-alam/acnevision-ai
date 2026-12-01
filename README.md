@@ -186,6 +186,10 @@ images), final-epoch values from each run's `results.csv`:
 These are single-split numbers; 5-fold cross-validation (mean±std) is deferred.
 Absolute mAP is modest — acne lesions are small, dense, and overlapping, which is
 hard on CPU-scale models; the detector is a reproducible baseline to improve on.
+End-to-end this still grades severity correctly **78.8%** of the time (and within
+one band **99.7%**) on the full 292-image val set — see
+[docs/performance_report.md](docs/performance_report.md) for the full report with
+count-calibration and confusion-matrix figures.
 
 See [docs/model_card.md](docs/model_card.md) for full metrics and known
 limitations, including: reduced recall on small lesions, class imbalance
