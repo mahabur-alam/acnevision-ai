@@ -42,7 +42,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--weights", type=Path, required=True,
                    help="Trained YOLO detector weights (best.pt).")
     p.add_argument("--imgsz", type=int, default=960, help="Inference image size.")
-    p.add_argument("--conf", type=float, default=0.25, help="Detection confidence.")
+    p.add_argument("--conf", type=float, default=0.09,
+                   help="Detection confidence (0.09 is calibrated for grading accuracy).")
+    p.add_argument("--tta", action="store_true",
+                   help="Test-time augmentation: ~+1pt grade accuracy, ~2.3x slower.")
     p.add_argument("--restore", action="store_true",
                    help="Also inpaint the detected lesions and write annotated + "
                         "before/after comparison images.")
@@ -93,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Cropped to face region %s -> %s", original.size, working.size)
 
     # --- detect -> grade -> (optional) restore -------------------------------
-    pipe = AcnePipeline(weights=args.weights, imgsz=args.imgsz, conf=args.conf)
+    pipe = AcnePipeline(weights=args.weights, imgsz=args.imgsz, conf=args.conf, tta=args.tta)
     result = pipe.run(working, restore=args.restore, method=args.method)
 
     print("\n=== AcneVision result ===")

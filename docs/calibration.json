@@ -1,0 +1,27 @@
+{
+  "model": "acne_yolo11s_960",
+  "selected_on": "train (1165 imgs)",
+  "evaluated_on": "val (292 imgs)",
+  "recommended": {
+    "conf": 0.09,
+    "tta": false,
+    "severity_exact": 0.815,
+    "severity_within1": 1.0,
+    "count_mae": 4.14,
+    "count_bias": 0.72,
+    "note": "Fast default. +2.7 pts grade accuracy over conf 0.10 baseline (0.788)."
+  },
+  "tta_optin": {
+    "conf": 0.10,
+    "tta": true,
+    "severity_exact": 0.825,
+    "severity_within1": 1.0,
+    "count_mae": 4.59,
+    "count_bias": 2.1,
+    "note": "Best grade accuracy without retraining; ~2.3x slower per image."
+  },
+  "rejected": {
+    "count_correction": "linear correction improves count MAE but lowers grade accuracy (0.815 -> 0.795)",
+    "sahi": "sliced inference best 0.634 and ~30x slower; fragments tiny lesions across tiles"
+  }
+}

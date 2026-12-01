@@ -43,7 +43,7 @@ SEVERITY_BLURB = {
 }
 
 
-def build_demo(weights: str, imgsz: int, conf: float):
+def build_demo(weights: str, imgsz: int, conf: float, tta: bool = False):
     """Build and return the Gradio Blocks app (does not launch it).
 
     Kept separate from ``launch`` so it can be imported and smoke-tested headlessly.
@@ -64,7 +64,7 @@ def build_demo(weights: str, imgsz: int, conf: float):
                     f"Detector weights not found: {weights}. Train a model first "
                     "(scripts/train_detector.py) or pass --weights / ACNE_WEIGHTS."
                 )
-            state["pipe"] = AcnePipeline(weights=weights, imgsz=imgsz, conf=conf)
+            state["pipe"] = AcnePipeline(weights=weights, imgsz=imgsz, conf=conf, tta=tta)
         return state["pipe"]
 
     def analyze(image: Image.Image, restore: bool):
@@ -116,8 +116,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="AcneVision Gradio demo (CPU).")
     p.add_argument("--weights", default=DEFAULT_WEIGHTS, help="Trained detector weights.")
     p.add_argument("--imgsz", type=int, default=960, help="Inference image size.")
-    p.add_argument("--conf", type=float, default=0.10,
-                   help="Detection confidence (baseline is weak; 0.10 is a good start).")
+    p.add_argument("--conf", type=float, default=0.09,
+                   help="Detection confidence (0.09 is calibrated for grading accuracy).")
+    p.add_argument("--tta", action="store_true",
+                   help="Test-time augmentation: ~+1pt grade accuracy, ~2.3x slower.")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--share", action="store_true", help="Create a public Gradio link.")
@@ -126,7 +128,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    demo = build_demo(args.weights, args.imgsz, args.conf)
+    demo = build_demo(args.weights, args.imgsz, args.conf, tta=args.tta)
     demo.launch(server_name=args.host, server_port=args.port, share=args.share)
     return 0
 

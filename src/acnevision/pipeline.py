@@ -53,15 +53,17 @@ class AcneResult:
 class AcnePipeline:
     """Load a trained detector once and run full inference per image (CPU)."""
 
-    def __init__(self, weights: Path, imgsz: int = DEFAULT_IMGSZ, conf: float = 0.25):
+    def __init__(self, weights: Path, imgsz: int = DEFAULT_IMGSZ, conf: float = 0.09,
+                 tta: bool = False):
         from ultralytics import YOLO
 
         self.weights = str(weights)
         self.imgsz = imgsz
         self.conf = conf
+        self.tta = tta  # test-time augmentation: ~+1pt grade accuracy, ~2.3x slower
         self.model = YOLO(self.weights)
-        logger.info("Loaded detector %s (imgsz=%d, conf=%.2f)",
-                    self.weights, imgsz, conf)
+        logger.info("Loaded detector %s (imgsz=%d, conf=%.2f, tta=%s)",
+                    self.weights, imgsz, conf, tta)
 
     def detect(
         self, image: Path | str | Image.Image
@@ -74,7 +76,7 @@ class AcnePipeline:
         source = str(image) if isinstance(image, (str, Path)) else image
         results = self.model.predict(
             source=source, imgsz=self.imgsz, conf=self.conf,
-            device="cpu", verbose=False,
+            augment=self.tta, device="cpu", verbose=False,
         )
         boxes: list[tuple[float, float, float, float, float]] = []
         for res in results:
