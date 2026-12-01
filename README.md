@@ -6,14 +6,19 @@ severity using rule-based Hayashi thresholds, and can optionally remove lesions
 via OpenCV inpainting to produce a before/after comparison. A Gradio web demo is
 included. **No GPU is required.**
 
-> **Status:** dataset preparation, full EDA, lesion detection training, face
-> detection, severity grading, restoration, the end-to-end pipeline, a results
-> notebook, and a Gradio demo are all implemented and working. See
+![AcneVision before/after](docs/assets/hero_before_after.jpg)
+
+*Original · detected lesions · blemish-removed — YOLO11s @ 960px, conf 0.10.*
+
+> **Status:** dataset preparation, full EDA, lesion detection training (baseline +
+> YOLO11s@960), face detection, severity grading, restoration, the end-to-end
+> pipeline, a results notebook, a Gradio demo, packaging (`pyproject.toml`), and
+> CI are all implemented and working. See
 > [docs/detection.md](docs/detection.md) for pipeline design,
 > [docs/model_card.md](docs/model_card.md) for model details and limitations,
 > [docs/acne04_eda_report.md](docs/acne04_eda_report.md) for the EDA, and
 > [docs/next_phase_plan.md](docs/next_phase_plan.md) for remaining work
-> (full CV metrics table, `pyproject.toml`, CI).
+> (5-fold cross-validation metrics).
 
 ## Objectives
 
@@ -50,8 +55,8 @@ acnevision-ai/
 ├── models/
 │   ├── checkpoints/                # (git-ignored contents)
 │   └── trained/
-│       ├── acne_yolo11n_640_baseline/   # full baseline run (weights, metrics, plots)
-│       └── acne_yolo11s_960/            # higher-res run, in progress
+│       ├── acne_yolo11n_640_baseline/   # baseline run (YOLO11n @ 640, 20 epochs)
+│       └── acne_yolo11s_960/            # reference run (YOLO11s @ 960, 50 epochs)
 ├── notebooks/
 │   ├── 01_dataset_exploration.ipynb
 │   ├── 02_severity_analysis.ipynb
@@ -112,9 +117,9 @@ python scripts/prepare_yolo_dataset.py                 # uses the default 'split
 # 4. Train the detector (CPU; can be slow)
 python scripts/train_detector.py                       # or add --model yolo11s.pt --imgsz 960
 
-# 5. Run the full pipeline on a face image
+# 5. Run the full pipeline on a face image (reference YOLO11s @ 960)
 python scripts/run_pipeline.py --image face.jpg \
-    --weights models/trained/acne_yolo11n_640_baseline/weights/best.pt --restore \
+    --weights models/trained/acne_yolo11s_960/weights/best.pt --imgsz 960 --restore \
     --out outputs/predictions/face_restored.jpg
 ```
 
@@ -170,10 +175,17 @@ dataset.
 
 ## Current results & limitations
 
-The reference checkpoint is `acne_yolo11n_640_baseline` (20 epochs, YOLO11n @
-640px): precision ≈0.384, recall ≈0.390, mAP@50 ≈0.300, mAP@50-95 ≈0.078 (final
-epoch, from its `results.csv`). A higher-resolution `acne_yolo11s_960` run is
-in progress and not yet a full 50-epoch run.
+Detection metrics on the official ACNE04 test split used as validation (292
+images), final-epoch values from each run's `results.csv`:
+
+| Model | Run | Epochs | mAP@50 | mAP@50-95 | Precision | Recall |
+|---|---|---|---|---|---|---|
+| YOLO11n @ 640 (baseline) | `acne_yolo11n_640_baseline` | 20 | 0.300 | 0.078 | 0.384 | 0.390 |
+| **YOLO11s @ 960 (reference)** | `acne_yolo11s_960` | 50 | **0.322** | **0.083** | **0.413** | **0.394** |
+
+These are single-split numbers; 5-fold cross-validation (mean±std) is deferred.
+Absolute mAP is modest — acne lesions are small, dense, and overlapping, which is
+hard on CPU-scale models; the detector is a reproducible baseline to improve on.
 
 See [docs/model_card.md](docs/model_card.md) for full metrics and known
 limitations, including: reduced recall on small lesions, class imbalance

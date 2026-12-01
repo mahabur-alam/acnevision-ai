@@ -7,12 +7,12 @@ grade + 0-100 index, and a before/after (original -> blemish-removed) comparison
 Run from the repo root (after ``pip install gradio``)::
 
     python app.py                                  # uses the default weights below
-    ACNE_WEIGHTS=models/trained/acne_yolo11s_960/weights/best.pt python app.py
+    ACNE_WEIGHTS=models/trained/acne_yolo11n_640_baseline/weights/best.pt python app.py
     python app.py --weights path/to/best.pt --conf 0.10 --imgsz 640 --share
 
-The weights default to the Phase 1 baseline; point ``--weights`` (or the
-``ACNE_WEIGHTS`` env var) at the YOLO11s run once it finishes. Everything runs on
-CPU and reuses :class:`acnevision.pipeline.AcnePipeline`.
+The weights default to the reference YOLO11s@960 run; override via ``--weights``
+(or the ``ACNE_WEIGHTS`` env var), e.g. to fall back to the lighter baseline.
+Everything runs on CPU and reuses :class:`acnevision.pipeline.AcnePipeline`.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ if str(SRC_DIR) not in sys.path:
 
 DEFAULT_WEIGHTS = os.environ.get(
     "ACNE_WEIGHTS",
-    str(PROJECT_ROOT / "models" / "trained" / "acne_yolo11n_640_baseline" / "weights" / "best.pt"),
+    str(PROJECT_ROOT / "models" / "trained" / "acne_yolo11s_960" / "weights" / "best.pt"),
 )
 
 # Lesion colour / severity palette, mirrored from the EDA + compare renderer.
@@ -115,7 +115,7 @@ def build_demo(weights: str, imgsz: int, conf: float):
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="AcneVision Gradio demo (CPU).")
     p.add_argument("--weights", default=DEFAULT_WEIGHTS, help="Trained detector weights.")
-    p.add_argument("--imgsz", type=int, default=640, help="Inference image size.")
+    p.add_argument("--imgsz", type=int, default=960, help="Inference image size.")
     p.add_argument("--conf", type=float, default=0.10,
                    help="Detection confidence (baseline is weak; 0.10 is a good start).")
     p.add_argument("--host", default="127.0.0.1")

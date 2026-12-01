@@ -35,8 +35,20 @@
 - **Restoration** is cosmetic inpainting, not dermatological correction.
 
 ## Evaluation
-- Metrics: mAP@50, mAP@50-95, precision, recall (via `scripts/train_detector.py`),
-  plus per-size recall inspection. Use the provided folds for cross-validation.
+- Validation: the official ACNE04 **test** split used as validation (292 images).
+  5-fold cross-validation (mean±std) is available via the fold columns but is
+  **deferred** — the numbers below are single-split, final-epoch values read from
+  each run's `results.csv`.
+
+  | Model | Run | Epochs | mAP@50 | mAP@50-95 | Precision | Recall |
+  |---|---|---|---|---|---|---|
+  | YOLO11n @ 640 (baseline) | `acne_yolo11n_640_baseline` | 20 | 0.300 | 0.078 | 0.384 | 0.390 |
+  | **YOLO11s @ 960 (reference)** | `acne_yolo11s_960` | 50 | **0.322** | **0.083** | **0.413** | **0.394** |
+
+- YOLO11s@960 improves on the baseline across all four metrics. Absolute mAP is
+  modest because lesions are small, dense, and overlapping (see Limitations).
+- Reproduce with `scripts/train_detector.py` (CPU only); per-size recall
+  inspection and the provided folds support deeper analysis.
 
 ## Ethical notes
 - Faces are personal data; keep usage within the research-only license and avoid
