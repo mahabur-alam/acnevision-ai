@@ -104,6 +104,25 @@ def severity_index(lesion_count: int) -> int:
     return 100  # pragma: no cover - guarded by the saturate check above
 
 
+def fuse_severity(count_severity: str, classifier_severity: str) -> str:
+    """Fuse the count-based grade with a direct severity classifier.
+
+    The count rule is accurate except on very dense faces, where lesion counting
+    saturates (annotations cap ~65) and ``very_severe`` is under-predicted. A
+    whole-face classifier recovers those cases, so we trust it **only** when it
+    predicts ``very_severe`` and otherwise keep the (more reliable) count grade.
+    On ACNE04 val this raises exact grade accuracy from 0.815 (count-only) to 0.832.
+
+    >>> fuse_severity("severe", "very_severe")
+    'very_severe'
+    >>> fuse_severity("moderate", "severe")
+    'moderate'
+    """
+    if classifier_severity == VERY_SEVERE:
+        return VERY_SEVERE
+    return count_severity
+
+
 def evaluate_threshold_grading(counts: list[int], truth: list[str]) -> dict[str, object]:
     """Check how well :func:`grade_from_count` reproduces known severity labels.
 

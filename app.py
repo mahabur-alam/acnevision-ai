@@ -43,7 +43,8 @@ SEVERITY_BLURB = {
 }
 
 
-def build_demo(weights: str, imgsz: int, conf: float, tta: bool = False):
+def build_demo(weights: str, imgsz: int, conf: float, tta: bool = False,
+               severity_weights: str | None = None):
     """Build and return the Gradio Blocks app (does not launch it).
 
     Kept separate from ``launch`` so it can be imported and smoke-tested headlessly.
@@ -64,7 +65,8 @@ def build_demo(weights: str, imgsz: int, conf: float, tta: bool = False):
                     f"Detector weights not found: {weights}. Train a model first "
                     "(scripts/train_detector.py) or pass --weights / ACNE_WEIGHTS."
                 )
-            state["pipe"] = AcnePipeline(weights=weights, imgsz=imgsz, conf=conf, tta=tta)
+            state["pipe"] = AcnePipeline(weights=weights, imgsz=imgsz, conf=conf, tta=tta,
+                                         severity_weights=severity_weights)
         return state["pipe"]
 
     def analyze(image: Image.Image, restore: bool):
@@ -120,6 +122,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Detection confidence (0.09 is calibrated for grading accuracy).")
     p.add_argument("--tta", action="store_true",
                    help="Test-time augmentation: ~+1pt grade accuracy, ~2.3x slower.")
+    p.add_argument("--severity-weights", default=None,
+                   help="Optional yolo11n-cls weights to fuse in (recovers very_severe).")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--share", action="store_true", help="Create a public Gradio link.")
@@ -128,7 +132,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    demo = build_demo(args.weights, args.imgsz, args.conf, tta=args.tta)
+    demo = build_demo(args.weights, args.imgsz, args.conf, tta=args.tta,
+                      severity_weights=args.severity_weights)
     demo.launch(server_name=args.host, server_port=args.port, share=args.share)
     return 0
 

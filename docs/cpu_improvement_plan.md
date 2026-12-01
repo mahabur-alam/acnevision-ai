@@ -106,7 +106,16 @@ set, same protocol:
 | **#3 + TTA** (opt-in) | 0.10 | **0.825** | 1.000 | 4.59 | +2.10 |
 | #4 SAHI (rejected) | 0.15 | 0.634 | 0.976 | 7.96 | +2.38 |
 | #5 retrain (aug/longer) | TBD | TBD | TBD | TBD | TBD |
-| #6 + severity classifier | TBD | TBD | TBD | TBD | TBD |
+| **#6 + severity-classifier fusion** ✅ | 0.09 | **0.832** | — | — | — |
+
+**#6 adopted (fusion F3):** a `yolo11n-cls` severity classifier (val top-1 0.791 alone,
+*below* count-only 0.815) is fused by overriding the count-based grade **only when the
+classifier predicts `very_severe`**. This fixes the count method's worst failure —
+very_severe recall 0.54 → 0.77 (counting saturates on dense faces; annotations cap
+~65) — lifting overall grade accuracy to **0.832**, the best result and +4.4 pts over
+the 0.788 baseline. Opt-in (needs the classifier weights); cheap at inference
+(224px). Classifier-only and the "max band" / "clf@severe+" fusions were worse (0.791
+/ 0.829 / 0.818).
 
 **#3 kept as opt-in** (TTA, conf 0.10 → 0.825, +1.0 pt but 2.3× slower). **#4 SAHI
 rejected:** best 0.634 and ~30× slower (~8 s/img) — tiling fragments tiny lesions

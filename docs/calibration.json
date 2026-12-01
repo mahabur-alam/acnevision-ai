@@ -20,8 +20,15 @@
     "count_bias": 2.1,
     "note": "Best grade accuracy without retraining; ~2.3x slower per image."
   },
+  "severity_fusion_optin": {
+    "classifier": "acne_sev_cls (yolo11n-cls, val top-1 0.791 standalone)",
+    "rule": "override count grade only when classifier predicts very_severe",
+    "severity_exact": 0.832,
+    "note": "Best result. very_severe recall 0.54 -> 0.77. Opt-in via AcnePipeline(severity_weights=...)."
+  },
   "rejected": {
     "count_correction": "linear correction improves count MAE but lowers grade accuracy (0.815 -> 0.795)",
-    "sahi": "sliced inference best 0.634 and ~30x slower; fragments tiny lesions across tiles"
+    "sahi": "sliced inference best 0.634 and ~30x slower; fragments tiny lesions across tiles",
+    "classifier_only": "0.791, below count-only 0.815; useful only fused for very_severe"
   }
 }

@@ -19,7 +19,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from .classification.severity import grade_from_count, grade_to_level, severity_index
+from .classification.severity import (
+    fuse_severity,
+    grade_from_count,
+    grade_to_level,
+    severity_index,
+)
 from .preprocessing.transforms import DEFAULT_IMGSZ
 from .restoration.inpaint import inpaint_lesions
 
@@ -54,7 +59,7 @@ class AcnePipeline:
     """Load a trained detector once and run full inference per image (CPU)."""
 
     def __init__(self, weights: Path, imgsz: int = DEFAULT_IMGSZ, conf: float = 0.09,
-                 tta: bool = False):
+                 tta: bool = False, severity_weights: Path | str | None = None):
         from ultralytics import YOLO
 
         self.weights = str(weights)
@@ -62,8 +67,11 @@ class AcnePipeline:
         self.conf = conf
         self.tta = tta  # test-time augmentation: ~+1pt grade accuracy, ~2.3x slower
         self.model = YOLO(self.weights)
-        logger.info("Loaded detector %s (imgsz=%d, conf=%.2f, tta=%s)",
-                    self.weights, imgsz, conf, tta)
+        # Optional direct severity classifier, fused in to recover very_severe faces
+        # where lesion counting saturates (raises grade accuracy 0.815 -> 0.832).
+        self.sev_model = YOLO(str(severity_weights)) if severity_weights else None
+        logger.info("Loaded detector %s (imgsz=%d, conf=%.2f, tta=%s, severity_cls=%s)",
+                    self.weights, imgsz, conf, tta, bool(severity_weights))
 
     def detect(
         self, image: Path | str | Image.Image
@@ -98,6 +106,13 @@ class AcnePipeline:
         boxes = self.detect(pil)
         count = len(boxes)
         severity = grade_from_count(count)
+
+        # Fuse a direct severity classifier (if provided) to recover very_severe
+        # faces the count rule under-grades.
+        if self.sev_model is not None:
+            res = self.sev_model.predict(source=pil, device="cpu", verbose=False)
+            clf_severity = self.sev_model.names[int(res[0].probs.top1)]
+            severity = fuse_severity(severity, clf_severity)
 
         restored = None
         if restore:

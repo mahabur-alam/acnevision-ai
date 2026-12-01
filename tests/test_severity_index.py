@@ -4,7 +4,20 @@ from __future__ import annotations
 
 import pytest
 
-from acnevision.classification.severity import evaluate_threshold_grading, severity_index
+from acnevision.classification.severity import (
+    evaluate_threshold_grading,
+    fuse_severity,
+    severity_index,
+)
+
+
+def test_fuse_severity_overrides_only_on_very_severe() -> None:
+    # classifier recovers under-graded very_severe faces
+    assert fuse_severity("severe", "very_severe") == "very_severe"
+    assert fuse_severity("mild", "very_severe") == "very_severe"
+    # otherwise the (more reliable) count grade is kept
+    assert fuse_severity("moderate", "severe") == "moderate"
+    assert fuse_severity("mild", "mild") == "mild"
 
 
 @pytest.mark.parametrize(

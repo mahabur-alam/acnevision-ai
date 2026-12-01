@@ -46,6 +46,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Detection confidence (0.09 is calibrated for grading accuracy).")
     p.add_argument("--tta", action="store_true",
                    help="Test-time augmentation: ~+1pt grade accuracy, ~2.3x slower.")
+    p.add_argument("--severity-weights", type=Path, default=None,
+                   help="Optional yolo11n-cls weights to fuse in (recovers very_severe; "
+                        "grade accuracy 0.815 -> 0.832).")
     p.add_argument("--restore", action="store_true",
                    help="Also inpaint the detected lesions and write annotated + "
                         "before/after comparison images.")
@@ -96,7 +99,8 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Cropped to face region %s -> %s", original.size, working.size)
 
     # --- detect -> grade -> (optional) restore -------------------------------
-    pipe = AcnePipeline(weights=args.weights, imgsz=args.imgsz, conf=args.conf, tta=args.tta)
+    pipe = AcnePipeline(weights=args.weights, imgsz=args.imgsz, conf=args.conf,
+                        tta=args.tta, severity_weights=args.severity_weights)
     result = pipe.run(working, restore=args.restore, method=args.method)
 
     print("\n=== AcneVision result ===")
