@@ -74,4 +74,4 @@ def test_prepare_yolo_dataset_layout_and_counts(tmp_path):
     # val image has two boxes.
     val_lines = (out / "labels" / "val" / "acne_00001.txt").read_text().strip().split("\n")
     assert len(val_lines) == 2
-    assert all(l.startswith("0 ") for l in val_lines)
+    assert all(line.startswith("0 ") for line in val_lines)

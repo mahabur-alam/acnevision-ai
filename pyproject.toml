@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acnevision"
+dynamic = ["version"]
+description = "CPU-only ACNE04 pipeline: detect acne lesions, grade severity, and preview blemish removal."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Mahabur Alam" }]
+keywords = ["acne", "acne04", "object-detection", "yolo", "ultralytics", "computer-vision"]
+
+# Runtime deps mirror requirements.txt abstractly. Torch/torchvision are pulled
+# transitively by ultralytics and MUST be installed as CPU wheels separately:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# PEP 621 cannot express that index URL, so torch stays out of this list on purpose.
+dependencies = [
+    "datasets>=5",
+    "pillow>=10",
+    "pyarrow>=14",
+    "numpy>=2",
+    "pandas>=2",
+    "tqdm>=4",
+    "ultralytics>=8.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    "jupyter",
+    "gradio>=6,<7",
+]
+
+[project.urls]
+Homepage = "https://github.com/mahabur-alam/acnevision-ai"
+
+# --- packaging (src-layout) ---------------------------------------------------
+[tool.setuptools.dynamic]
+version = { attr = "acnevision.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# Ship the vendored YuNet face-detection model inside the wheel.
+"acnevision.detection" = ["assets/*.onnx"]
+
+# --- pytest -------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: slow / real-training tests, opt-in via `-m slow` (skipped in CI)",
+]
+
+# --- ruff ---------------------------------------------------------------------
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# Notebooks are exploratory (EDA imports kept for namespace/side-effects);
+# linting them is noisy and low-value, so keep ruff on library/script/test code.
+extend-exclude = ["notebooks", "*.ipynb"]
+
+[tool.ruff.lint]
+# Conservative, high-signal set that passes on the existing code without any
+# reformatting. Stricter rules (I/UP/B) can be enabled later with `--fix`.
+select = ["E", "F", "W"]
+# E402: modules deliberately import after a sys.path bootstrap (scripts/tests)
+# and after lazy heavy imports. E501: long lines are tolerated project-wide.
+ignore = ["E402", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Notebook builders / scripts occasionally keep intentionally unused demo names.
+"scripts/*" = ["E402"]
+"tests/*" = ["E402"]
+
+# --- mypy (optional, lenient) -------------------------------------------------
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false
