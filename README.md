@@ -41,6 +41,7 @@ lesion-level bounding boxes.
 See [docs/dataset_documentation.md](docs/dataset_documentation.md) for the full
 schema, severity distribution, citation, and usage restrictions.
 
+<!--
 ## Project structure
 
 ```text
@@ -81,6 +82,7 @@ acnevision-ai/
 ├── requirements-dev.txt
 └── README.md
 ```
+-->
 
 ## Installation
 
@@ -98,47 +100,6 @@ python -m pip install -r requirements-dev.txt
 
 If a fresh venv's `pip` command fails with a stale shebang error, invoke pip via
 `python -m pip` as shown above.
-
-## Pipeline usage
-
-All steps run on CPU. See [docs/detection.md](docs/detection.md) for full design
-notes.
-
-```bash
-# 1. Download the dataset (not committed to git)
-python download_dataset.py
-
-# 2. Convert the raw Arrow shards to JPGs + annotations.jsonl
-python scripts/convert_acne04.py
-
-# 3. Build the YOLO-format dataset from the processed annotations
-python scripts/prepare_yolo_dataset.py                 # uses the default 'split'
-
-# 4. Train the detector (CPU; can be slow)
-python scripts/train_detector.py                       # or add --model yolo11s.pt --imgsz 960
-
-# 5. Run the full pipeline on a face image (reference YOLO11s @ 960)
-python scripts/run_pipeline.py --image face.jpg \
-    --weights models/trained/acne_yolo11s_960/weights/best.pt --imgsz 960 --restore \
-    --out outputs/predictions/face_restored.jpg
-```
-
-Useful flags:
-
-| Script | Flags |
-|---|---|
-| `convert_acne04.py` | `--force` `--raw-dir` `--out-dir` `--quality` `--inspect` `--validate` |
-| `prepare_yolo_dataset.py` | `--processed-dir` `--out-dir` `--fold` `--log-level` |
-| `train_detector.py` | `--model` `--imgsz` `--epochs` `--batch` `--run-name` `--eval-only` `--weights` `--no-eval` |
-| `run_pipeline.py` | `--imgsz` `--conf` `--restore` `--method {telea,ns}` `--require-face` `--face-crop` `--out` |
-
-Severity grading needs no training — it maps the detected lesion count to a
-class using Hayashi count thresholds (`≤5` mild, `6–20` moderate, `21–50`
-severe, `≥51` very severe), which reproduces the dataset's own labels exactly.
-
-**Note:** trained weights (`models/trained/*/weights/*.pt`) are git-ignored, so
-you need to run step 4 (or supply your own `best.pt`) before steps 5 or the demo
-below will work.
 
 ## Gradio demo
 
@@ -196,10 +157,3 @@ limitations, including: reduced recall on small lesions, class imbalance
 (severe/very-severe underrepresented), no fairness/skin-tone evaluation yet,
 restoration is cosmetic only (not dermatological), and the pipeline is CPU-only
 and not optimized for real-time or mobile use.
-
-## License & data use
-
-The **code** in this repository is yours to license as you wish. The **ACNE04
-dataset is academic / research use only and must not be used commercially** —
-this project does not change those terms. See
-[docs/dataset_documentation.md](docs/dataset_documentation.md).
