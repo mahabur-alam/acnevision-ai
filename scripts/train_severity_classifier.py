@@ -5,6 +5,16 @@ A whole-face 4-class classifier (mild/moderate/severe/very_severe) that does NOT
 have to count lesions -- aimed at the dense-face regime where count-based grading
 saturates. Reports val top-1 accuracy; fusion with the count rule is evaluated
 separately once this finishes.
+
+Phase 8 (Stage B) retrains a stronger classifier -- bigger backbone, larger input,
+longer schedule, and minority oversampling (built into the dataset)::
+
+    python scripts/build_severity_cls_dataset.py --oversample
+    python scripts/train_severity_classifier.py \
+        --model yolo11s-cls.pt --imgsz 320 --epochs 80 --run-name acne_sev_cls_v2
+
+then re-evaluate fusion with scripts/calibrate_grading.py (adopt only on a val win
+over 0.832). Default --epochs is raised from the original 40 to 80.
 """
 from __future__ import annotations
 
@@ -20,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.add_argument("--model", default="yolo11n-cls.pt")
     p.add_argument("--imgsz", type=int, default=224)
-    p.add_argument("--epochs", type=int, default=40)
+    p.add_argument("--epochs", type=int, default=80)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--run-name", default="acne_sev_cls")
     args = p.parse_args(argv)

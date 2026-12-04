@@ -1,0 +1,33 @@
+{
+  "conf": 0.09,
+  "iou_thr": 0.55,
+  "ensemble": "WBF(parent + aug)",
+  "learned_cutoffs": [
+    4,
+    23,
+    46
+  ],
+  "train_under_learned": {
+    "exact": 0.8172,
+    "within1": 1.0,
+    "count_mae": 4.68,
+    "count_bias": 2.96
+  },
+  "val_under_learned": {
+    "exact": 0.8322,
+    "within1": 1.0,
+    "count_mae": 4.61,
+    "count_bias": 2.84
+  },
+  "val_under_hayashi": {
+    "exact": 0.8356,
+    "within1": 1.0,
+    "count_mae": 4.61,
+    "count_bias": 2.84
+  },
+  "compare_to_beat": {
+    "grade_exact_val": 0.832,
+    "count_mae_val": 3.65
+  },
+  "deployment_note": "dual-model fusion ~2x CPU inference per image vs a single detector; adopt only if the win on grade or count MAE justifies it."
+}

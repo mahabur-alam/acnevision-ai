@@ -31,6 +31,23 @@ def test_grade_from_count_boundaries():
     assert grade_from_count(65) == "very_severe"
 
 
+def test_grade_from_count_default_thresholds_is_byte_identical():
+    # Passing thresholds=None must grade exactly like the fixed Hayashi cutoffs.
+    for n in range(0, 80):
+        assert grade_from_count(n, thresholds=None) == grade_from_count(n)
+
+
+def test_grade_from_count_custom_thresholds():
+    # Calibrated cutoffs (Phase 8 / A1): mild<=3, moderate<=15, severe<=40, else very_severe.
+    cuts = [(3, "mild"), (15, "moderate"), (40, "severe")]
+    assert grade_from_count(3, thresholds=cuts) == "mild"
+    assert grade_from_count(4, thresholds=cuts) == "moderate"
+    assert grade_from_count(15, thresholds=cuts) == "moderate"
+    assert grade_from_count(16, thresholds=cuts) == "severe"
+    assert grade_from_count(40, thresholds=cuts) == "severe"
+    assert grade_from_count(41, thresholds=cuts) == "very_severe"  # above last upper
+
+
 def test_grade_to_level():
     assert grade_to_level("mild") == 0
     assert grade_to_level("very_severe") == 3

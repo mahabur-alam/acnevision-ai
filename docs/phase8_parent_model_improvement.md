@@ -1,7 +1,14 @@
 # Phase 8 — Improving the parent `acne_yolo11s_960` model
 
-> **Status:** planned (not yet executed). Follow-up to the CPU improvement program
-> (#1–#6, see `docs/cpu_improvement_plan.md`).
+> **Status:** tooling implemented; runs pending (user executes on CPU). Follow-up to
+> the CPU improvement program (#1–#6, see `docs/cpu_improvement_plan.md`).
+>
+> **Deliverables in place:** `scripts/calibrate_grading.py` (durable conf-cache +
+> anchor + A1/A2/A3 sweeps), `scripts/ensemble_detect.py` (Stage C WBF),
+> threshold-aware `grade_from_count` + `AcnePipeline(grade_thresholds=...)`,
+> `build_severity_cls_dataset.py --oversample`, and a longer-default classifier
+> retrain. Results-dependent edits (tracking rows #7–#9, calibration numbers) land
+> after the runs.
 >
 > **User requirements driving this phase:**
 > 1. Push the **parent `acne_yolo11s_960`** detector further (the deployed model).

@@ -42,8 +42,18 @@ VERY_SEVERE = "very_severe"
 SEVERITY_TO_LEVEL = {"mild": 0, "moderate": 1, "severe": 2, "very_severe": 3}
 
 
-def grade_from_count(lesion_count: int) -> str:
+def grade_from_count(
+    lesion_count: int,
+    thresholds: list[tuple[int, str]] | None = None,
+) -> str:
     """Return the severity label for a given number of lesions.
+
+    ``thresholds`` is a list of ``(inclusive_upper, label)`` pairs ordered
+    low -> high; any count above the last upper bound grades as ``very_severe``
+    (the same shape as :data:`HAYASHI_THRESHOLDS`). When omitted (the default),
+    the fixed Hayashi cutoffs are used, so behaviour is byte-identical to the
+    original mapping. Passing calibrated cutoffs (Phase 8 / A1) lets the
+    decision boundaries track the detector's count bias.
 
     >>> grade_from_count(3)
     'mild'
@@ -51,10 +61,13 @@ def grade_from_count(lesion_count: int) -> str:
     'severe'
     >>> grade_from_count(60)
     'very_severe'
+    >>> grade_from_count(7, thresholds=[(3, "mild"), (15, "moderate"), (40, "severe")])
+    'moderate'
     """
     if lesion_count < 0:
         raise ValueError("lesion_count cannot be negative")
-    for upper, label in HAYASHI_THRESHOLDS:
+    bands = HAYASHI_THRESHOLDS if thresholds is None else thresholds
+    for upper, label in bands:
         if lesion_count <= upper:
             return label
     return VERY_SEVERE

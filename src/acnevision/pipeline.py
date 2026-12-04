@@ -13,6 +13,7 @@ logic directly through the Phase C/D modules.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,34 @@ from .preprocessing.transforms import DEFAULT_IMGSZ
 from .restoration.inpaint import inpaint_lesions
 
 logger = logging.getLogger(__name__)
+
+
+def _load_grade_thresholds(
+    source: "list | Path | str | None",
+) -> list[tuple[int, str]] | None:
+    """Resolve the ``grade_thresholds`` constructor argument to band cutoffs.
+
+    - ``None`` -> ``None`` (pipeline falls back to the fixed Hayashi cutoffs).
+    - a list -> used verbatim (each item coerced to a ``(int, str)`` pair).
+    - a path / str -> read the ``grade_thresholds.thresholds`` block from that
+      JSON file (e.g. ``docs/calibration.json``). A missing file or block is a
+      no-op (returns ``None``) so the default grading is never silently broken.
+    """
+    if source is None:
+        return None
+    if isinstance(source, list):
+        return [(int(upper), str(label)) for upper, label in source]
+
+    path = Path(source)
+    if not path.exists():
+        logger.warning("grade_thresholds file not found: %s (using Hayashi)", path)
+        return None
+    block = json.loads(path.read_text()).get("grade_thresholds") or {}
+    bands = block.get("thresholds")
+    if not bands:
+        logger.warning("no grade_thresholds.thresholds in %s (using Hayashi)", path)
+        return None
+    return [(int(upper), str(label)) for upper, label in bands]
 
 
 @dataclass
@@ -59,7 +88,8 @@ class AcnePipeline:
     """Load a trained detector once and run full inference per image (CPU)."""
 
     def __init__(self, weights: Path, imgsz: int = DEFAULT_IMGSZ, conf: float = 0.09,
-                 tta: bool = False, severity_weights: Path | str | None = None):
+                 tta: bool = False, severity_weights: Path | str | None = None,
+                 grade_thresholds: "list | Path | str | None" = None):
         from ultralytics import YOLO
 
         self.weights = str(weights)
@@ -70,8 +100,15 @@ class AcnePipeline:
         # Optional direct severity classifier, fused in to recover very_severe faces
         # where lesion counting saturates (raises grade accuracy 0.815 -> 0.832).
         self.sev_model = YOLO(str(severity_weights)) if severity_weights else None
-        logger.info("Loaded detector %s (imgsz=%d, conf=%.2f, tta=%s, severity_cls=%s)",
-                    self.weights, imgsz, conf, tta, bool(severity_weights))
+        # Optional calibrated count->grade cutoffs (Phase 8 / A1). None keeps the
+        # fixed Hayashi thresholds, so default grading is unchanged.
+        self.grade_thresholds = _load_grade_thresholds(grade_thresholds)
+        logger.info(
+            "Loaded detector %s (imgsz=%d, conf=%.2f, tta=%s, severity_cls=%s, "
+            "grade_thresholds=%s)",
+            self.weights, imgsz, conf, tta, bool(severity_weights),
+            self.grade_thresholds,
+        )
 
     def detect(
         self, image: Path | str | Image.Image
@@ -105,7 +142,7 @@ class AcnePipeline:
 
         boxes = self.detect(pil)
         count = len(boxes)
-        severity = grade_from_count(count)
+        severity = grade_from_count(count, self.grade_thresholds)
 
         # Fuse a direct severity classifier (if provided) to recover very_severe
         # faces the count rule under-grades.

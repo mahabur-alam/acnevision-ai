@@ -1,0 +1,127 @@
+{
+  "best_to_beat": {
+    "grade_exact_val": 0.832,
+    "note": "classifier fusion (#6)"
+  },
+  "anchor": {
+    "conf": 0.09,
+    "count_only": {
+      "exact": 0.8151,
+      "within1": 1.0,
+      "count_mae": 4.15,
+      "count_bias": 0.72
+    },
+    "fused": {
+      "exact": 0.8322,
+      "within1": 1.0,
+      "count_mae": 4.15,
+      "count_bias": 0.72
+    }
+  },
+  "A1_learned_cutoffs": {
+    "acne_yolo11s_960": {
+      "model": "acne_yolo11s_960",
+      "conf": 0.09,
+      "cutoffs": [
+        4,
+        20,
+        36
+      ],
+      "train": {
+        "exact": 0.8043,
+        "within1": 0.9991,
+        "count_mae": 3.96,
+        "count_bias": 0.81
+      },
+      "val": {
+        "exact": 0.8253,
+        "within1": 1.0,
+        "count_mae": 4.15,
+        "count_bias": 0.72
+      }
+    },
+    "acne_yolo11s_960_aug": {
+      "model": "acne_yolo11s_960_aug",
+      "conf": 0.09,
+      "cutoffs": [
+        3,
+        19,
+        39
+      ],
+      "train": {
+        "exact": 0.8086,
+        "within1": 0.9983,
+        "count_mae": 3.65,
+        "count_bias": 0.05
+      },
+      "val": {
+        "exact": 0.7774,
+        "within1": 1.0,
+        "count_mae": 3.64,
+        "count_bias": -0.01
+      }
+    }
+  },
+  "A2_soft_count": {
+    "acne_yolo11s_960": {
+      "model": "acne_yolo11s_960",
+      "estimator": "expected_count",
+      "floor": 0.001,
+      "cutoffs": [
+        2.0,
+        10.0,
+        30.0
+      ],
+      "train": {
+        "exact": 0.6927,
+        "within1": 0.9991,
+        "count_mae": 8.87,
+        "count_bias": -8.86
+      },
+      "val": {
+        "exact": 0.7055,
+        "within1": 0.9932,
+        "count_mae": 8.74,
+        "count_bias": -8.73
+      }
+    },
+    "acne_yolo11s_960_aug": {
+      "model": "acne_yolo11s_960_aug",
+      "estimator": "expected_count",
+      "floor": 0.001,
+      "cutoffs": [
+        2.0,
+        10.0,
+        30.0
+      ],
+      "train": {
+        "exact": 0.6704,
+        "within1": 1.0,
+        "count_mae": 9.03,
+        "count_bias": -9.01
+      },
+      "val": {
+        "exact": 0.6507,
+        "within1": 0.9966,
+        "count_mae": 8.92,
+        "count_bias": -8.91
+      }
+    }
+  },
+  "A3_tta_fusion": {
+    "conf": 0.1,
+    "tta": true,
+    "count_only": {
+      "exact": 0.8253,
+      "within1": 1.0,
+      "count_mae": 4.59,
+      "count_bias": 2.1
+    },
+    "fused": {
+      "exact": 0.839,
+      "within1": 1.0,
+      "count_mae": 4.59,
+      "count_bias": 2.1
+    }
+  }
+}

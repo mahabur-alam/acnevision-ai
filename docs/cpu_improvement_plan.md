@@ -107,6 +107,21 @@ set, same protocol:
 | #4 SAHI (rejected) | 0.15 | 0.634 | 0.976 | 7.96 | +2.38 |
 | #5 retrain (aug/longer, rejected) | 0.07 | 0.791 | 1.000 | 4.85 | +2.91 |
 | **#6 + severity-classifier fusion** ✅ | 0.09 | **0.832** | — | — | — |
+| #7 learned count→grade cutoffs (A1) *(pending run)* | 0.09 | — | — | — | — |
+| #8 severity-classifier v2 (Stage B) *(pending run)* | 0.09 | — | — | — | — |
+| #9 parent+aug WBF ensemble (Stage C) *(pending run)* | 0.09 | — | — | — | — |
+
+> **Phase 8 (#7–#9) tooling is in place; numbers pending the user's CPU runs** — see
+> [phase8_parent_model_improvement.md](phase8_parent_model_improvement.md). #7 is the
+> no-retrain centerpiece (`scripts/calibrate_grading.py`: learn the band cutoffs on
+> train, evaluate on val); #8 is a longer, oversampled `yolo11s-cls@320` retrain
+> (`scripts/train_severity_classifier.py` + `build_severity_cls_dataset.py --oversample`);
+> #9 is a WBF ensemble of the parent and #5 aug detectors (`scripts/ensemble_detect.py`).
+> Each row is filled with measured val numbers and an adopt/reject paragraph **only
+> after** the run, and wired into the pipeline only on a val win over the current best
+> (grade 0.832 / count MAE 3.65). `grade_from_count` with default args stays
+> byte-identical; calibrated cutoffs load from `docs/calibration.json` via
+> `AcnePipeline(grade_thresholds=...)`.
 
 **#6 adopted (fusion F3):** a `yolo11n-cls` severity classifier (val top-1 0.791 alone,
 *below* count-only 0.815) is fused by overriding the count-based grade **only when the
