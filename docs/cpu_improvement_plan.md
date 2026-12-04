@@ -105,7 +105,7 @@ set, same protocol:
 | #2 + count correction (rejected) | 0.07 | 0.795 | 1.000 | 3.82 | +0.07 |
 | **#3 + TTA** (opt-in) | 0.10 | **0.825** | 1.000 | 4.59 | +2.10 |
 | #4 SAHI (rejected) | 0.15 | 0.634 | 0.976 | 7.96 | +2.38 |
-| #5 retrain (aug/longer) | TBD | TBD | TBD | TBD | TBD |
+| #5 retrain (aug/longer, rejected) | 0.07 | 0.791 | 1.000 | 4.85 | +2.91 |
 | **#6 + severity-classifier fusion** ✅ | 0.09 | **0.832** | — | — | — |
 
 **#6 adopted (fusion F3):** a `yolo11n-cls` severity classifier (val top-1 0.791 alone,
@@ -116,6 +116,17 @@ very_severe recall 0.54 → 0.77 (counting saturates on dense faces; annotations
 the 0.788 baseline. Opt-in (needs the classifier weights); cheap at inference
 (224px). Classifier-only and the "max band" / "clf@severe+" fusions were worse (0.791
 / 0.829 / 0.818).
+
+**#5 rejected (detection gain did not transfer):** a 30-epoch fine-tune from
+`acne_yolo11s_960/best.pt` with heavier augmentation (mosaic 1.0, mixup 0.15, scale
+0.6, erasing 0.4, `close_mosaic=10`) → run `acne_yolo11s_960_aug`. It *improved box
+detection* — mAP50 0.322 → **0.332**, mAP50-95 0.083 → 0.087, precision 0.413 → 0.436
+— and at conf 0.09 gives a better count (MAE 3.65, bias −0.02). But the product metric
+regressed: on the 292-img val, **grade accuracy 0.791 count-only (best conf 0.07) /
+0.781 @0.09 / 0.795 fused — all below the parent's 0.815 / 0.832.** The sharper boxes
+shift lesion counts across the Hayashi band boundaries, so *exact* grading drops even
+as MAE improves. Keep the parent `acne_yolo11s_960` weights as the default; the
+fine-tuned weights are retained for reference only.
 
 **#3 kept as opt-in** (TTA, conf 0.10 → 0.825, +1.0 pt but 2.3× slower). **#4 SAHI
 rejected:** best 0.634 and ~30× slower (~8 s/img) — tiling fragments tiny lesions

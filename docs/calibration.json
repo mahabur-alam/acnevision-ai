@@ -29,6 +29,7 @@
   "rejected": {
     "count_correction": "linear correction improves count MAE but lowers grade accuracy (0.815 -> 0.795)",
     "sahi": "sliced inference best 0.634 and ~30x slower; fragments tiny lesions across tiles",
-    "classifier_only": "0.791, below count-only 0.815; useful only fused for very_severe"
+    "classifier_only": "0.791, below count-only 0.815; useful only fused for very_severe",
+    "detector_finetune_aug": "run acne_yolo11s_960_aug (30 epochs, heavier aug) improved box mAP50 0.322->0.332 but grade accuracy regressed: 0.791 count-only / 0.795 fused, below parent 0.815/0.832 (sharper boxes cross Hayashi band boundaries). Parent weights kept as default."
   }
 }
