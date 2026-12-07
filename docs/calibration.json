@@ -5,37 +5,53 @@
   "recommended": {
     "conf": 0.09,
     "tta": false,
-    "severity_exact": 0.815,
+    "grade_thresholds": [[4, "mild"], [20, "moderate"], [36, "severe"]],
+    "severity_exact": 0.8253,
     "severity_within1": 1.0,
-    "count_mae": 4.14,
+    "count_mae": 4.15,
     "count_bias": 0.72,
-    "note": "Fast default. +2.7 pts grade accuracy over conf 0.10 baseline (0.788)."
+    "note": "Fast default, no classifier. conf 0.09 + Phase 8 learned cutoffs (4/20/36). Count-only grade 0.815 -> 0.8253. Add the v2 classifier (severity_fusion_optin) for 0.8356."
   },
-  "tta_optin": {
+  "fusion_optin": {
+    "conf": 0.09,
+    "tta": false,
+    "classifier": "acne_sev_cls_v2 (yolo11s-cls@320, 80ep, minority-oversampled; val top-1 0.805)",
+    "grade_thresholds": [[4, "mild"], [20, "moderate"], [36, "severe"]],
+    "rule": "override count grade only when the classifier predicts very_severe",
+    "severity_exact": 0.8356,
+    "severity_within1": 1.0,
+    "note": "Best fast path. v2 classifier fusion (0.8356) beats v1 fusion (0.832). Learned cutoffs are neutral under fusion (0.8356 either way) but help the no-classifier path, so they stay on."
+  },
+  "tta_fusion_optin": {
     "conf": 0.10,
     "tta": true,
-    "severity_exact": 0.825,
+    "classifier": "acne_sev_cls_v2",
+    "severity_exact": 0.8425,
     "severity_within1": 1.0,
     "count_mae": 4.59,
     "count_bias": 2.1,
-    "note": "Best grade accuracy without retraining; ~2.3x slower per image."
-  },
-  "severity_fusion_optin": {
-    "classifier": "acne_sev_cls (yolo11n-cls, val top-1 0.791 standalone)",
-    "rule": "override count grade only when classifier predicts very_severe",
-    "severity_exact": 0.832,
-    "note": "Best result. very_severe recall 0.54 -> 0.77. Opt-in via AcnePipeline(severity_weights=...)."
+    "note": "Best overall grade accuracy (+1.05 pts over 0.832). TTA + v2 fusion. ~2.3x slower per image; opt-in."
   },
   "grade_thresholds": {
     "model": "acne_yolo11s_960",
-    "thresholds": [[5, "mild"], [20, "moderate"], [50, "severe"]],
-    "selected_on": "default (fixed Hayashi cutoffs)",
-    "note": "Phase 8 / A1 learned count->grade cutoffs. Default = Hayashi (5/20/50), so AcnePipeline(grade_thresholds=...) is a no-op until replaced. Replace 'thresholds' with the A1 winner from outputs/calibration/report.json ONLY if it beats val grade 0.832."
+    "thresholds": [[4, "mild"], [20, "moderate"], [36, "severe"]],
+    "selected_on": "train (1165 imgs), A1 grid search maximizing band accuracy",
+    "note": "Phase 8 / A1 learned count->grade cutoffs. Lower severe->very_severe cutoff (36 vs Hayashi 50) counters dense-face under-counting. Count-only grade 0.815 -> 0.8253; neutral under fusion. Load via AcnePipeline(grade_thresholds='docs/calibration.json')."
+  },
+  "recommended_counter": {
+    "model": "acne_yolo11s_960_aug",
+    "weights": "models/trained/acne_yolo11s_960_aug/weights/best.pt",
+    "count_mae": 3.64,
+    "count_bias": -0.01,
+    "mAP50": 0.332,
+    "note": "Phase 8 Stage C: the #5 aug model is the better counter/localizer (MAE 3.64 vs parent 4.15, near-zero bias). Use it for count/heatmap features; it grades worse (keep the parent for grade). A WBF parent+aug ensemble was rejected (grade ~tie at 2x inference, count MAE 4.61)."
   },
   "rejected": {
     "count_correction": "linear correction improves count MAE but lowers grade accuracy (0.815 -> 0.795)",
     "sahi": "sliced inference best 0.634 and ~30x slower; fragments tiny lesions across tiles",
-    "classifier_only": "0.791, below count-only 0.815; useful only fused for very_severe",
-    "detector_finetune_aug": "run acne_yolo11s_960_aug (30 epochs, heavier aug) improved box mAP50 0.322->0.332 but grade accuracy regressed: 0.791 count-only / 0.795 fused, below parent 0.815/0.832 (sharper boxes cross Hayashi band boundaries). Parent weights kept as default."
+    "classifier_only": "v1 0.791, below count-only 0.815; useful only fused for very_severe",
+    "detector_finetune_aug": "run acne_yolo11s_960_aug improved box mAP50 0.322->0.332 but grade regressed (0.791 count-only / 0.795 fused). Kept as the recommended COUNTER (see recommended_counter), not for grade.",
+    "a2_expected_count": "Phase 8 A2: expected-count (sum of box confidences) grades 0.705; the soft estimator under-counts badly (bias -8.9). Hard count stays.",
+    "wbf_ensemble": "Phase 8 Stage C: WBF(parent+aug) grades 0.8356 (Hayashi) but needs 2x CPU inference and worsens count MAE to 4.61 (bias +2.84). Not worth it for either track."
   }
 }

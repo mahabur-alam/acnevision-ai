@@ -133,14 +133,16 @@ def build_detector_cache(model_name: str, tta: bool, truth: dict) -> Path:
     return out
 
 
-def build_cls_cache(cls_weights: Path, truth: dict) -> Path:
+def build_cls_cache(cls_weights: Path, truth: dict, val_only: bool = False) -> Path:
+    """Cache the classifier's top-1 per image. The report only ever uses the VAL
+    predictions, so ``val_only=True`` skips the 1165 train images (~4x faster)."""
     from ultralytics import YOLO
 
     model = YOLO(str(cls_weights))
     preds: dict[str, str] = {}
     n = 0
-    for _split, name, path in iter_images():
-        if name not in truth:
+    for split, name, path in iter_images():
+        if name not in truth or (val_only and split != "val"):
             continue
         res = model.predict(source=str(path), device="cpu", verbose=False)
         preds[name] = model.names[int(res[0].probs.top1)]
@@ -151,7 +153,7 @@ def build_cls_cache(cls_weights: Path, truth: dict) -> Path:
     CALIB_DIR.mkdir(parents=True, exist_ok=True)
     out = CALIB_DIR / "cls_cache.json"
     out.write_text(json.dumps(
-        {"weights": str(cls_weights), "top1": preds}, indent=1))
+        {"weights": str(cls_weights), "val_only": val_only, "top1": preds}, indent=1))
     log.info("wrote %s (%d images)", out, len(preds))
     return out
 
@@ -231,7 +233,8 @@ def run_anchor(parent_cache: dict, cls_top1: dict) -> dict:
 
 
 # --- A1 ----------------------------------------------------------------------
-def run_a1(model_name: str, conf: float = RECO_CONF) -> dict:
+def run_a1(model_name: str, cls_top1: dict | None = None,
+           conf: float = RECO_CONF) -> dict:
     """Grid-search integer cutoffs on TRAIN exact, evaluate the winner on VAL."""
     cache = load_cache(model_name)
     tr_names, tr_confs, tr_gc, tr_gl = split_arrays(cache, "train")
@@ -257,8 +260,18 @@ def run_a1(model_name: str, conf: float = RECO_CONF) -> dict:
     va_m = metrics(levels_from_counts(va_counts, t1, t2, t3), va_counts, va_gl, va_gc)
     log.info("A1 %s: cutoffs (%d,%d,%d) train=%.4f val=%.4f",
              model_name, t1, t2, t3, tr_m["exact"], va_m["exact"])
-    return {"model": model_name, "conf": conf, "cutoffs": [t1, t2, t3],
-            "train": tr_m, "val": va_m}
+    result = {"model": model_name, "conf": conf, "cutoffs": [t1, t2, t3],
+              "train": tr_m, "val": va_m}
+
+    # A1 + fusion stacked: learned cutoffs for the count grade, classifier still
+    # overrides up to very_severe. The two levers target different error modes
+    # (cutoffs: mild<->moderate; fusion: severe->very_severe), so they may stack.
+    if cls_top1:
+        va_fused = fused_levels(va_counts, va_names, cls_top1, t1, t2, t3)
+        va_fm = metrics(va_fused, va_counts, va_gl, va_gc)
+        log.info("A1+fusion %s: val exact=%.4f", model_name, va_fm["exact"])
+        result["val_fused"] = va_fm
+    return result
 
 
 # --- A2 ----------------------------------------------------------------------
@@ -323,17 +336,33 @@ def cmd_cache(args) -> int:
     return 0
 
 
+def cmd_cls_cache(args) -> int:
+    """Rebuild ONLY the classifier cache (e.g. after retraining a v2 classifier).
+
+    The detector caches are slow and unchanged, so this skips them -- it just
+    re-runs the chosen classifier over train+val and overwrites cls_cache.json.
+    Follow with `report` to see the new fusion number.
+    """
+    weights = Path(args.weights)
+    if not weights.exists():
+        raise SystemExit(f"classifier weights not found: {weights}")
+    build_cls_cache(weights, load_truth(), val_only=args.val_only)
+    return 0
+
+
 def cmd_report(args) -> int:
     cls_path = CALIB_DIR / "cls_cache.json"
-    cls_top1 = json.loads(cls_path.read_text())["top1"] if cls_path.exists() else {}
+    cls_blob = json.loads(cls_path.read_text()) if cls_path.exists() else {}
+    cls_top1 = cls_blob.get("top1", {})
     if not cls_top1:
         log.warning("no cls cache; fusion/anchor-fused/A3 will fall back to count grade")
 
     parent_cache = load_cache(PARENT)
     report = {
         "best_to_beat": {"grade_exact_val": 0.832, "note": "classifier fusion (#6)"},
+        "fusion_classifier": cls_blob.get("weights", "(none)"),
         "anchor": run_anchor(parent_cache, cls_top1),
-        "A1_learned_cutoffs": {m: run_a1(m) for m in DETECTORS},
+        "A1_learned_cutoffs": {m: run_a1(m, cls_top1) for m in DETECTORS},
         "A2_soft_count": {m: run_a2(m) for m in DETECTORS},
     }
     if (CALIB_DIR / f"conf_cache_{PARENT}_tta.json").exists():
@@ -352,11 +381,13 @@ def cmd_report(args) -> int:
 def _print_summary(report: dict) -> None:
     print("\n=== Phase 8 calibration report (val set) ===")
     print(f"best to beat: grade exact {report['best_to_beat']['grade_exact_val']}")
+    print(f"fusion classifier: {report.get('fusion_classifier', '(none)')}")
     a = report["anchor"]
     print(f"anchor @conf {a['conf']}: count-only {a['count_only']['exact']} "
           f"(expect 0.815) | fused {a['fused']['exact']} (expect 0.832)")
     for m, r in report["A1_learned_cutoffs"].items():
-        print(f"A1 {m}: cutoffs {r['cutoffs']} -> val exact {r['val']['exact']} "
+        extra = (f" | +fusion {r['val_fused']['exact']}" if "val_fused" in r else "")
+        print(f"A1 {m}: cutoffs {r['cutoffs']} -> val exact {r['val']['exact']}{extra} "
               f"(train {r['train']['exact']}, MAE {r['val']['count_mae']}, bias {r['val']['count_bias']})")
     for m, r in report["A2_soft_count"].items():
         print(f"A2 {m} (soft): cutoffs {r['cutoffs']} -> val exact {r['val']['exact']}")
@@ -377,6 +408,15 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--no-tta", action="store_true",
                     help="skip the parent TTA cache (A3 then unavailable).")
     pc.set_defaults(func=cmd_cache)
+
+    pcls = sub.add_parser("cls-cache",
+                          help="rebuild ONLY the classifier cache (fast-ish; after a v2 retrain).")
+    pcls.add_argument("--weights", type=Path, required=True,
+                      help="classifier weights to cache, e.g. "
+                           "models/trained/acne_sev_cls_v2/weights/best.pt")
+    pcls.add_argument("--val-only", action="store_true",
+                      help="cache only the 292 val images (all the report needs; ~4x faster).")
+    pcls.set_defaults(func=cmd_cls_cache)
 
     pr = sub.add_parser("report", help="run anchor + A1/A2/A3 sweeps off the cache (fast).")
     pr.set_defaults(func=cmd_report)

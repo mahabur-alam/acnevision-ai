@@ -107,20 +107,44 @@ set, same protocol:
 | #4 SAHI (rejected) | 0.15 | 0.634 | 0.976 | 7.96 | +2.38 |
 | #5 retrain (aug/longer, rejected) | 0.07 | 0.791 | 1.000 | 4.85 | +2.91 |
 | **#6 + severity-classifier fusion** ✅ | 0.09 | **0.832** | — | — | — |
-| #7 learned count→grade cutoffs (A1) *(pending run)* | 0.09 | — | — | — | — |
-| #8 severity-classifier v2 (Stage B) *(pending run)* | 0.09 | — | — | — | — |
-| #9 parent+aug WBF ensemble (Stage C) *(pending run)* | 0.09 | — | — | — | — |
+| **#7 learned count→grade cutoffs (A1)** ✅ | 0.09 | **0.825** | 1.000 | 4.15 | +0.72 |
+| **#8 severity-classifier v2 + fusion** ✅ | 0.09 | **0.836** | 1.000 | 4.15 | +0.72 |
+| **#8 + TTA** (opt-in) | 0.10 | **0.843** | 1.000 | 4.59 | +2.10 |
+| #9 parent+aug WBF ensemble (rejected) | 0.09 | 0.836 | 1.000 | 4.61 | +2.84 |
 
-> **Phase 8 (#7–#9) tooling is in place; numbers pending the user's CPU runs** — see
-> [phase8_parent_model_improvement.md](phase8_parent_model_improvement.md). #7 is the
-> no-retrain centerpiece (`scripts/calibrate_grading.py`: learn the band cutoffs on
-> train, evaluate on val); #8 is a longer, oversampled `yolo11s-cls@320` retrain
-> (`scripts/train_severity_classifier.py` + `build_severity_cls_dataset.py --oversample`);
-> #9 is a WBF ensemble of the parent and #5 aug detectors (`scripts/ensemble_detect.py`).
-> Each row is filled with measured val numbers and an adopt/reject paragraph **only
-> after** the run, and wired into the pipeline only on a val win over the current best
-> (grade 0.832 / count MAE 3.65). `grade_from_count` with default args stays
-> byte-identical; calibrated cutoffs load from `docs/calibration.json` via
+**#7 adopted (learned cutoffs (4/20/36)):** an A1 grid search on **train** predicted
+counts (centerpiece of Phase 8) lowers the band boundaries — notably severe→very_severe
+from 50 to **36**, directly countering dense-face under-counting. On val the *count-only*
+grade rises **0.815 → 0.825** (+1.0 pt), within-1 stays 1.000. Stacked with fusion it
+reaches **0.836** (same as fusion-with-Hayashi under the v2 classifier, i.e. neutral
+there), so the cutoffs are kept as the default `grade_thresholds` because they also help
+the no-classifier path. Tuning the decision boundaries — untried through #1–#6 — is the
+first lever to beat 0.832 without a retrain. The aug detector's A1 (0.777) stayed below
+the parent (over-fit train 0.809 → val 0.777). A2 (soft/expected count, 0.705) and A2 on
+aug (0.651) were **rejected** — summing box confidences under-counts badly (bias −8.9).
+
+**#8 adopted (classifier v2):** a stronger fusion classifier — `yolo11s-cls@320`, **80
+epochs** (up from 40), trained on a **minority-oversampled** dataset (severe/very_severe
+duplicated in train to 506 each). val top-1 **0.805** (best epoch 48) vs v1 0.791. Fused
+fast-path grade **0.832 → 0.836**; with TTA stacked, **0.843** — the best result on val,
++1.1 pts over the #6 best and +5.5 pts over the 0.788 baseline. within-1 stays 1.000.
+Opt-in (needs the v2 weights); the TTA variant is ~2.3× slower.
+
+**#9 rejected (WBF ensemble):** weighted-box fusion of the parent + #5 aug detectors
+grades **0.836** (fixed Hayashi) / 0.832 (learned cutoffs) on val — a grade tie with the
+single-model fast path — but at **~2× CPU inference** per image, and it *worsens* counting
+(MAE 4.15 → **4.61**, bias +0.72 → +2.84) because the box union inflates counts. Not worth
+it for either track. **Count/localization track:** the **#5 aug model is confirmed the
+better counter/localizer** (MAE **3.64**, bias **−0.01**, mAP50 0.332) and is recorded as
+the recommended model for any count/heatmap feature — the parent stays the grade model
+(dual-model trade-off documented in `calibration.json`).
+
+> **Phase 8 outcome.** New fast default **0.836** (conf 0.09 + learned cutoffs + v2
+> fusion), opt-in best **0.843** (+ TTA). within-1-band remains perfect, so these convert
+> adjacent-band flips exactly as the ceiling predicted. Tooling is durable:
+> `scripts/calibrate_grading.py` (cache + anchor + A1/A2/A3), `scripts/ensemble_detect.py`;
+> results in `outputs/calibration/report.json`. `grade_from_count` with default args stays
+> byte-identical; cutoffs load from `docs/calibration.json` via
 > `AcnePipeline(grade_thresholds=...)`.
 
 **#6 adopted (fusion F3):** a `yolo11n-cls` severity classifier (val top-1 0.791 alone,

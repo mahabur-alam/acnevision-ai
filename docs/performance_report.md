@@ -50,6 +50,20 @@ unbiased** (−0.5), so the Hayashi grade is **exactly right ~79% of the time** 
 miscount — the rule itself reproduces the dataset labels with 100% accuracy, so it is
 never the bottleneck.
 
+> **Numbers above are the raw `conf=0.10` baseline.** The CPU improvement program
+> (#1–#9, see [cpu_improvement_plan.md](cpu_improvement_plan.md)) raised the **adopted**
+> end-to-end grade accuracy on the same 292-face val set:
+>
+> | Configuration | Grade exact | within-1 | Speed |
+> |---|---|---|---|
+> | Baseline (conf 0.10) | 0.788 | 0.997 | 1× |
+> | **Fast default** — conf 0.09 + learned cutoffs (4/20/36) + v2 classifier fusion | **0.836** | 1.000 | 1× |
+> | **Opt-in best** — + TTA | **0.843** | 1.000 | ~2.3× |
+>
+> within-1-band is perfect, so the remaining ~16% are all adjacent-band flips. The
+> lesion **count** track is best served by the `acne_yolo11s_960_aug` model (MAE 3.64,
+> bias −0.01); the parent stays the grade model.
+
 ### Count calibration — predicted vs. true
 
 ![Count calibration](assets/count_calibration.png)

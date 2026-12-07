@@ -1,14 +1,21 @@
 # Phase 8 — Improving the parent `acne_yolo11s_960` model
 
-> **Status:** tooling implemented; runs pending (user executes on CPU). Follow-up to
-> the CPU improvement program (#1–#6, see `docs/cpu_improvement_plan.md`).
+> **Status:** ✅ complete. Follow-up to the CPU improvement program (#1–#6, see
+> `docs/cpu_improvement_plan.md`).
 >
-> **Deliverables in place:** `scripts/calibrate_grading.py` (durable conf-cache +
-> anchor + A1/A2/A3 sweeps), `scripts/ensemble_detect.py` (Stage C WBF),
-> threshold-aware `grade_from_count` + `AcnePipeline(grade_thresholds=...)`,
-> `build_severity_cls_dataset.py --oversample`, and a longer-default classifier
-> retrain. Results-dependent edits (tracking rows #7–#9, calibration numbers) land
-> after the runs.
+> **Outcome (292-img val):** new fast default **0.836** (conf 0.09 + learned cutoffs
+> 4/20/36 + v2 classifier fusion), opt-in best **0.843** (+ TTA) — up from the #6 best
+> of 0.832 and the 0.788 raw baseline; within-1-band stays 1.000. Adopted: **#7**
+> learned cutoffs, **#8** `acne_sev_cls_v2` (yolo11s-cls@320, 80ep, oversampled; top-1
+> 0.805). Rejected: A2 soft-count (0.705), **#9** WBF ensemble (grade tie at 2× cost,
+> worse count MAE). Count/localization track: the **#5 aug model** is confirmed the
+> recommended counter (MAE 3.64, bias −0.01). Full numbers in
+> `outputs/calibration/report.json`; adopted config in `docs/calibration.json`.
+>
+> **Deliverables:** `scripts/calibrate_grading.py` (durable conf-cache + anchor +
+> A1/A2/A3 + A1-plus-fusion sweeps, `cls-cache` for classifier-only rebuilds),
+> `scripts/ensemble_detect.py` (Stage C WBF), threshold-aware `grade_from_count` +
+> `AcnePipeline(grade_thresholds=...)`, `build_severity_cls_dataset.py --oversample`.
 >
 > **User requirements driving this phase:**
 > 1. Push the **parent `acne_yolo11s_960`** detector further (the deployed model).
