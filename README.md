@@ -56,8 +56,11 @@ acnevision-ai/
 ├── models/
 │   ├── checkpoints/                # (git-ignored contents)
 │   └── trained/
-│       ├── acne_yolo11n_640_baseline/   # baseline run (YOLO11n @ 640, 20 epochs)
-│       └── acne_yolo11s_960/            # reference run (YOLO11s @ 960, 50 epochs)
+│       ├── acne_yolo11n_640_baseline/   # baseline detector (YOLO11n @ 640, 20 epochs)
+│       ├── acne_yolo11s_960/            # parent detector / grade model (YOLO11s @ 960, 50 epochs)
+│       ├── acne_yolo11s_960_aug/        # fine-tuned detector / best counter (30 epochs)
+│       ├── acne_sev_cls/                # severity classifier v1 (YOLO11s-cls @ 320)
+│       └── acne_sev_cls_v2/             # severity classifier v2 (very_severe fusion)
 ├── notebooks/
 │   ├── 01_dataset_exploration.ipynb
 │   ├── 02_severity_analysis.ipynb
@@ -134,26 +137,69 @@ python -m pytest tests/ -q
 The tests use tiny synthetic data, so they run fast and do not need the full
 dataset.
 
-## Current results & limitations
+## Model comparison & results
 
-Detection metrics on the official ACNE04 test split used as validation (292
-images), final-epoch values from each run's `results.csv`:
+All numbers are on the official ACNE04 **test** split used as validation (292
+images), CPU-only, single-split (5-fold CV mean±std is deferred). Detection values
+are final-epoch from each run's `results.csv`; grading values come from a live
+292-face sweep. Full report with figures:
+[docs/performance_report.md](docs/performance_report.md).
 
-| Model | Run | Epochs | mAP@50 | mAP@50-95 | Precision | Recall |
-|---|---|---|---|---|---|---|
-| YOLO11n @ 640 (baseline) | `acne_yolo11n_640_baseline` | 20 | 0.300 | 0.078 | 0.384 | 0.390 |
-| **YOLO11s @ 960 (reference)** | `acne_yolo11s_960` | 50 | **0.322** | **0.083** | **0.413** | **0.394** |
+### 1. Lesion detectors (box-level, single class `lesion`)
 
-These are single-split numbers; 5-fold cross-validation (mean±std) is deferred.
-Absolute mAP is modest — acne lesions are small, dense, and overlapping, which is
-hard on CPU-scale models; the detector is a reproducible baseline to improve on.
-End-to-end this still grades severity correctly **78.8%** of the time (and within
-one band **99.7%**) on the full 292-image val set — see
-[docs/performance_report.md](docs/performance_report.md) for the full report with
-count-calibration and confusion-matrix figures.
+| Model | Run | Epochs | mAP@50 | mAP@50-95 | Precision | Recall | Role |
+|---|---|---|---|---|---|---|---|
+| YOLO11n @ 640 (baseline) | `acne_yolo11n_640_baseline` | 20 | 0.300 | 0.078 | 0.384 | 0.390 | superseded |
+| **YOLO11s @ 960 (parent)** | `acne_yolo11s_960` | 50 | 0.322 | 0.083 | 0.413 | 0.394 | **grade model (default)** |
+| YOLO11s @ 960 aug (fine-tune) | `acne_yolo11s_960_aug` | 30 | **0.332** | **0.086** | **0.436** | 0.387 | best **counter** |
 
-See [docs/model_card.md](docs/model_card.md) for full metrics and known
-limitations, including: reduced recall on small lesions, class imbalance
-(severe/very-severe underrepresented), no fairness/skin-tone evaluation yet,
-restoration is cosmetic only (not dermatological), and the pipeline is CPU-only
-and not optimized for real-time or mobile use.
+The `aug` fine-tune has the highest box mAP and the best lesion **count** (MAE
+**3.64**, bias −0.01 vs. the parent's 4.15 / +0.72), so it is the recommended
+model for count/heatmap features. It grades slightly *worse* than the parent,
+so the parent stays the default grade model. A WBF `parent+aug` ensemble was
+rejected — grade tie at ~2× CPU cost and worse count MAE (4.61).
+
+### 2. Severity classifiers (auxiliary, YOLO11s-cls @ 320)
+
+| Model | Run | Epochs | Val top-1 | Standalone grade acc | Role |
+|---|---|---|---|---|---|
+| Severity-cls v1 | `acne_sev_cls` | 40 | 0.747 | 0.791 | superseded |
+| **Severity-cls v2** | `acne_sev_cls_v2` | 80 | **0.760** | **0.805** | **very_severe fusion** |
+
+Neither classifier beats the count-only grade (0.815) on its own, so neither
+replaces the detector. v2 (minority-oversampled) is used in a narrow **fusion**
+rule — it overrides the count-derived grade only when it predicts `very_severe`,
+which recovers the dense-face under-count.
+
+### 3. End-to-end severity grading — the metric that matters
+
+Lesion count → rule-based Hayashi band. Measured over all 292 val faces:
+
+| Configuration | Grade exact | Within-1 band | Rel. speed |
+|---|---|---|---|
+| Baseline — parent @ conf 0.10 | 0.788 | 0.997 | 1× |
+| + conf 0.09 + learned cutoffs (4/20/36) | 0.825 | 1.000 | 1× |
+| + v1 classifier fusion | 0.832 | 1.000 | 1× |
+| **Fast default — + v2 classifier fusion** | **0.836** | 1.000 | 1× |
+| **Opt-in best — + TTA + v2 fusion** | **0.843** | 1.000 | ~2.3× |
+
+Within-1-band is **perfect** for every calibrated config, so the remaining ~16%
+are all adjacent-band flips (mild↔moderate boundary, very_severe under-prediction).
+The improvement program raised the adopted grade accuracy from 0.788 to **0.836**
+with no speed cost. See [docs/calibration.json](docs/calibration.json) for the
+chosen operating point and [docs/cpu_improvement_plan.md](docs/cpu_improvement_plan.md)
+for what was tried and rejected (SAHI, expected-count, count correction, ensemble).
+
+### Known limitations
+
+Absolute box mAP (~0.32) is modest — acne lesions are small, dense, and
+overlapping, which is hard on CPU-scale models — and box mAP understates the
+system, whose target is the severity grade, not pixel-perfect boxes. Other
+limitations: reduced recall on small/faint lesions, class imbalance
+(severe/very-severe underrepresented), count saturation on very dense faces, no
+fairness/skin-tone evaluation yet, single-split only, cosmetic (non-dermatological)
+restoration, and CPU-only inference (~0.35 s/image) not optimized for real-time or
+mobile.
+
+See [docs/model_card.md](docs/model_card.md) for full metrics and the complete
+discussion of these limitations.
